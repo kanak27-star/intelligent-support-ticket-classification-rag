@@ -2,6 +2,7 @@
 API routes for ticket classification – uses trained models with LLM fallback and RAG.
 Includes monitoring, robust error handling, explicit type conversion, and fast batch endpoint.
 """
+import os
 import time
 import uuid
 import json
@@ -73,6 +74,30 @@ llm_explainer = None
 def init_models():
     """Initialize all models once at startup."""
     global baseline_model, transformer_model, ensemble_model, retriever, llm_explainer
+
+    if os.getenv("RENDER_FREE_MODE", "").lower() == "true":
+        project_root = Path(__file__).resolve().parents[2]
+        baseline_path = project_root / "models" / "saved" / "baseline"
+
+        try:
+            baseline_model = ProductionTicketClassifier(
+                baseline_path,
+                model_type="baseline",
+                use_llm_fallback=False,
+            )
+            logger.info("Free mode: baseline classifier loaded")
+        except Exception as e:
+            baseline_model = None
+            logger.exception("Baseline model failed to load: %s", e)
+
+        transformer_model = None
+        ensemble_model = baseline_model
+        retriever = None
+        llm_explainer = None
+
+        logger.warning("Free mode: BERT and local RAG retrieval disabled")
+        return
+
     project_root = Path(__file__).resolve().parents[2]
     baseline_path = project_root / "models" / "saved" / "baseline"
     transformer_path = project_root / "models" / "saved" / "transformer"

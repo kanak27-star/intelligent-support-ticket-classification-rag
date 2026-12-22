@@ -1,0 +1,32 @@
+﻿
+# Core Data Science and Machine Learning
+numpy>=2.0
+pandas>=3.1
+scikit-learn>=1.9,<1.10
+scipy>=1.10,<1.18
+# NLP and Semantic Embeddings
+transformers>=4.15
+
+# Vector Search
+faiss-cpu>=1.7
+
+# AI / LLM Integration
+groq>=1.0
+
+# Backend API
+fastapi>=0.168
+uvicorn>=0.58
+pydantic>=2.0
+
+# Frontend
+Flask>=3.1
+
+# Configuration and Utilities
+python-dotenv>=1.2
+requests>=2.26
+tqdm>=4.60
+
+# Monitoring
+prometheus-client>=0.27
+
+

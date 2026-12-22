@@ -6,10 +6,7 @@ Retrieve similar support tickets using FAISS.
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-import faiss
 import numpy as np
-import pandas as pd
-from sentence_transformers import SentenceTransformer
 
 from src.utils.config import settings
 from src.utils.logger import get_logger
@@ -24,6 +21,10 @@ class TicketRetriever:
         self,
         persist_directory: Optional[str] = None,
     ):
+        import faiss
+        import pandas as pd
+        from sentence_transformers import SentenceTransformer
+
         if persist_directory is None:
             persist_directory = (
                 Path(settings.PROJECT_ROOT)
