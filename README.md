@@ -331,3 +331,46 @@ This project is intended for educational and research purposes.
 * Chroma for vector database infrastructure
 * Hugging Face for transformers and embeddings
 * FastAPI and Streamlit for modern web frameworks
+
+## Live API Deployment
+
+**Live API:** https://intelligent-support-ticket.onrender.com
+
+**Interactive API Documentation:** https://intelligent-support-ticket.onrender.com/docs
+
+**Health Check:** https://intelligent-support-ticket.onrender.com/health
+
+### Available Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/v1/classify` | Classify a single support ticket |
+| POST | `/api/v1/classify/batch_fast` | Fast batch classification |
+| POST | `/api/v1/classify/batch` | Batch classification |
+| POST | `/api/v1/rag/explain` | RAG-based explanation endpoint |
+| GET | `/api/v1/metrics` | Prometheus metrics |
+| GET | `/api/v1/health` | API health |
+
+### Deployment Configuration
+
+- Platform: Render
+- Framework: FastAPI
+- Server: Uvicorn
+- Python: 3.11
+- Deployment mode: Render Free optimized mode
+
+### Deployment Verification
+
+Successfully tested the deployed API with:
+- Single-ticket classification.
+- Batch classification with three support tickets.
+- Health check endpoint.
+- Swagger API documentation.
+
+Sample batch classification results:
+- Fraud: 98.42% confidence.
+- Technical: 85.49% confidence.
+- Billing: 98.59% confidence.
+
+**Free-tier limitation:** The deployed configuration uses the baseline classifier to stay within Render's memory limits. Transformer inference, local RAG retrieval, and LLM fallback are not loaded in this deployment.
+
