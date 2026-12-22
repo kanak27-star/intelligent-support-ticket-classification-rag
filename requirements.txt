@@ -1,8 +1,8 @@
-
+﻿
 # Core Data Science and Machine Learning
 numpy>=2.0
 pandas>=3.1
-scikit-learn>=1.10
+scikit-learn>=1.9,<1.10
 scipy>=1.18
 
 # NLP and Semantic Embeddings
@@ -31,3 +31,4 @@ tqdm>=4.60
 
 # Monitoring
 prometheus-client>=0.27
+
