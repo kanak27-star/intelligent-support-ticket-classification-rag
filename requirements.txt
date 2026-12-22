@@ -3,8 +3,7 @@
 numpy>=2.0
 pandas>=3.1
 scikit-learn>=1.9,<1.10
-scipy>=1.18
-
+scipy>=1.10,<1.18
 # NLP and Semantic Embeddings
 sentence-transformers>=6.0
 torch>=2.0
@@ -31,4 +30,5 @@ tqdm>=4.60
 
 # Monitoring
 prometheus-client>=0.27
+
 
