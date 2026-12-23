@@ -69,7 +69,7 @@ baseline_model = None
 transformer_model = None
 ensemble_model = None
 retriever = None
-llm_explainer = LLMFallback()
+llm_explainer = None
 
 
 def init_models():
