@@ -172,9 +172,16 @@ Rules:
                 model=self.model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3,
-                max_tokens=250,
+                max_tokens=600,
             )
-            return response.choices[0].message.content.strip()
+            content = response.choices[0].message.content or ""
+            if not content.strip():
+                logger.warning(
+                    "Groq returned an empty customer reply. finish_reason=%s",
+                    response.choices[0].finish_reason,
+                )
+                return "Customer reply draft unavailable because the AI service returned an empty response."
+            return content.strip()
         except Exception as e:
             logger.error(f"Customer reply generation failed: {e}")
             return "Customer reply draft temporarily unavailable."
