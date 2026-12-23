@@ -213,6 +213,21 @@ def clear_history():
     flash('History cleared.', 'info')
     return redirect(url_for('index'))
 
+@app.route('/analytics')
+def analytics():
+    try:
+        response = requests.get(f"{API_BASE}/analytics", timeout=10)
+        response.raise_for_status()
+        data = response.json()
+        return render_template("analytics.html", analytics=data)
+    except Exception as e:
+        flash(f"Could not load analytics: {e}", "danger")
+        return render_template(
+            "analytics.html",
+            analytics={"total_tickets": 0, "daily_trends": []}
+        )
+
+
 @app.route('/health')
 def health():
     status = get_api_status()

@@ -7,7 +7,8 @@ import time
 import uuid
 import json
 import traceback
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Body
+from src.api.database import save_ticket, update_review, get_tickets, get_analytics
 from fastapi.responses import Response
 from typing import List, Optional
 from pathlib import Path
@@ -522,7 +523,10 @@ async def rag_explain(request: RagExplainRequest):
             "latency_ms": round(latency * 1000, 2),
         }))
 
+        ticket_id = str(uuid.uuid4())
+
         response_data = {
+            "ticket_id": ticket_id,
             "selected_model": str(selected_model),
             "classification": {
                 "category": str(category),
@@ -534,6 +538,14 @@ async def rag_explain(request: RagExplainRequest):
             "explanation": str(explanation) if explanation else "No explanation available.",
             "customer_reply": str(customer_reply) if customer_reply else "No customer reply draft available.",
         }
+        save_ticket(
+            ticket_id=ticket_id,
+            ticket_text=request.text,
+            category=category,
+            confidence=confidence,
+            explanation=response_data["explanation"],
+            customer_reply=response_data["customer_reply"],
+        )
         return response_data
     except Exception as e:
         logger.error(f"RAG explain error {request_id}: {e}\n{traceback.format_exc()}")
@@ -543,6 +555,37 @@ async def rag_explain(request: RagExplainRequest):
 # ------------------------------------------------------------------
 # Metrics and health
 # ------------------------------------------------------------------
+@router.post("/tickets/{ticket_id}/review")
+async def review_ticket(ticket_id: str, payload: dict = Body(...)):
+    decision = str(payload.get("decision", "")).lower().strip()
+    reply = str(payload.get("customer_reply", "")).strip()
+
+    if decision not in ("approved", "rejected"):
+        raise HTTPException(status_code=400, detail="Invalid review decision.")
+
+    if decision == "approved" and not reply:
+        raise HTTPException(status_code=400, detail="Approved reply cannot be empty.")
+
+    if not update_review(ticket_id, decision, reply):
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+
+    return {
+        "ticket_id": ticket_id,
+        "review_status": decision,
+        "message": "Review decision saved successfully."
+    }
+
+
+@router.get("/tickets")
+async def list_tickets():
+    return {"tickets": get_tickets()}
+
+
+@router.get("/analytics")
+async def ticket_analytics():
+    return get_analytics()
+
+
 @router.get("/metrics")
 async def prometheus_metrics():
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

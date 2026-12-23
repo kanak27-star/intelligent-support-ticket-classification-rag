@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2>Support Analytics</h2>
+    <p class="text-muted">Ticket volume and creation trends</p>
+
+    <div class="card shadow-sm mb-4" style="max-width:350px;">
+        <div class="card-body">
+            <h6 class="text-muted">Total Tickets</h6>
+            <h2>{{ analytics.total_tickets }}</h2>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <h5>Daily Ticket Trends (Last 7 Days)</h5>
+            <canvas id="ticketTrendChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const trends = {{ analytics.daily_trends | tojson }};
+
+new Chart(document.getElementById('ticketTrendChart'), {
+    type: 'line',
+    data: {
+        labels: trends.map(item => item.date),
+        datasets: [{
+            label: 'Tickets Created',
+            data: trends.map(item => item.tickets),
+            borderWidth: 2,
+            tension: 0.3,
+            fill: false
+        }]
+    },
+    options: {
+        responsive: true,
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: { precision: 0 }
+            }
+        }
+    }
+});
+</script>
+{% endblock %}
