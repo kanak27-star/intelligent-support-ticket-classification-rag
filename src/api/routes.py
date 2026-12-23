@@ -93,10 +93,16 @@ def init_models():
 
         transformer_model = None
         ensemble_model = baseline_model
-        retriever = None
-        llm_explainer = LLMFallback()
 
-        logger.warning("Free mode: BERT and local RAG retrieval disabled")
+        try:
+            retriever = TicketRetriever(lightweight=True)
+            logger.info("Free mode: lightweight TF-IDF retrieval enabled")
+        except Exception as e:
+            retriever = None
+            logger.exception("Free-mode retrieval initialization failed: %s", e)
+
+        llm_explainer = LLMFallback()
+        logger.warning("Free mode: BERT classifier disabled")
         return
 
     project_root = Path(__file__).resolve().parents[2]

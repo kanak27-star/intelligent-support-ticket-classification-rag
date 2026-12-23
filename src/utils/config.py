@@ -37,7 +37,7 @@ class Settings:
     # RAG Configuration
     RAG_ENABLED: bool = os.getenv("RAG_ENABLED", "True").lower() == "true"
     RETRIEVER_TYPE: str = os.getenv("RETRIEVER_TYPE", "faiss")
-    VECTOR_DIMENSION: int = int(os.getenv("VECTOR_DIMENSION", "768"))
+    VECTOR_DIMENSION: int = int(os.getenv("VECTOR_DIMENSION", "384"))
     TOP_K_RESULTS: int = int(os.getenv("TOP_K_RESULTS", "5"))
 
     # Vector Database
