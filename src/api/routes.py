@@ -294,6 +294,16 @@ async def classify_ticket(request: ClassifyRequest) -> ClassifyResponse:
             needs_review, fraud, model_used == "llm"
         )
 
+        ticket_id = str(uuid.uuid4())
+        save_ticket(
+            ticket_id=ticket_id,
+            ticket_text=request.text,
+            category=category,
+            confidence=float(confidence),
+            explanation=None,
+            customer_reply=None,
+        )
+
         return ClassifyResponse(
             category=category,
             confidence=confidence,
