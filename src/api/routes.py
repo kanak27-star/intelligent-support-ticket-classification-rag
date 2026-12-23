@@ -170,6 +170,77 @@ def get_classifier(model_type: str):
         raise ValueError(f"Unknown model_type: {model_type}")
 
 
+
+def predict_automatically(text, confidence_threshold=0.65, use_llm_fallback=True):
+    """Select the highest-confidence prediction from available distinct models."""
+    candidates = [
+        ("baseline", baseline_model),
+        ("transformer", transformer_model),
+        ("ensemble", ensemble_model),
+    ]
+
+    predictions = []
+    used_instances = set()
+
+    for name, model in candidates:
+        if model is None or id(model) in used_instances:
+            continue
+
+        used_instances.add(id(model))
+
+        try:
+            result = model.predict(
+                text,
+                return_details=True,
+                allow_llm_fallback=False,
+                confidence_threshold=confidence_threshold,
+            )
+            category, confidence, needs_review, model_used = result
+
+            predictions.append({
+                "name": name,
+                "model": model,
+                "category": str(category),
+                "confidence": float(confidence),
+                "needs_review": bool(needs_review),
+                "model_used": str(model_used),
+            })
+        except Exception as error:
+            logger.warning("%s prediction failed: %s", name, error)
+
+    if not predictions:
+        raise ValueError("No classification model is currently available.")
+
+    best = max(predictions, key=lambda item: item["confidence"])
+
+    if use_llm_fallback and best["confidence"] < confidence_threshold:
+        try:
+            result = best["model"].predict(
+                text,
+                return_details=True,
+                allow_llm_fallback=True,
+                confidence_threshold=confidence_threshold,
+            )
+            category, confidence, needs_review, model_used = result
+            return (
+                str(category),
+                float(confidence),
+                bool(needs_review),
+                str(model_used),
+                best["name"],
+            )
+        except Exception as error:
+            logger.warning("LLM fallback failed: %s", error)
+
+    return (
+        best["category"],
+        best["confidence"],
+        best["needs_review"],
+        best["model_used"],
+        best["name"],
+    )
+
+
 def log_request(request_id, model_type, category, confidence, latency, needs_review, fraud, llm_fallback_used):
     """Structured logging for monitoring."""
     log_entry = {
@@ -198,62 +269,40 @@ def log_request(request_id, model_type, category, confidence, latency, needs_rev
 async def classify_ticket(request: ClassifyRequest) -> ClassifyResponse:
     start_time = time.time()
     request_id = str(uuid.uuid4())[:8]
-    try:
-        classifier = get_classifier(request.model_type)
-        
-        if request.return_details:
-            result = classifier.predict(
-                request.text,
-                return_details=True,
-                allow_llm_fallback=request.use_llm_fallback,
-                confidence_threshold=request.confidence_threshold
-            )
-            if isinstance(result, tuple) and len(result) == 4:
-                category, confidence, needs_review, model_used = result
-            else:
-                category = str(result)
-                confidence = 0.0
-                needs_review = True
-                model_used = "error"
-        else:
-            category = classifier.predict(
-                request.text,
-                return_details=False,
-                allow_llm_fallback=request.use_llm_fallback,
-                confidence_threshold=request.confidence_threshold
-            )
-            confidence = None
-            needs_review = None
-            model_used = None
 
-        category = str(category)
-        if confidence is not None:
-            confidence = float(confidence)
-        if needs_review is not None:
-            needs_review = bool(needs_review)
-        if model_used is not None:
-            model_used = str(model_used)
+    try:
+        category, confidence, needs_review, model_used, selected_model = predict_automatically(
+            request.text,
+            request.confidence_threshold,
+            request.use_llm_fallback,
+        )
 
         latency = time.time() - start_time
-        fraud = (category == "Fraud")
+        fraud = category == "Fraud"
+
         if fraud:
             FRAUD_COUNT.inc()
-        REQUEST_COUNT.labels(model_type=request.model_type, category=category, fraud=str(fraud)).inc()
-        REQUEST_LATENCY.labels(model_type=request.model_type).observe(latency)
-        log_request(request_id, request.model_type, category, confidence, latency, needs_review, fraud, (model_used == "llm"))
 
-        if request.return_details:
-            return ClassifyResponse(
-                category=category,
-                confidence=confidence,
-                needs_review=needs_review,
-                model_used=model_used
-            )
-        else:
-            return ClassifyResponse(category=category)
-    except Exception as e:
-        logger.error(f"Request {request_id} failed: {e}\n{traceback.format_exc()}")
-        raise HTTPException(status_code=500, detail=str(e))
+        REQUEST_COUNT.labels(
+            model_type="auto", category=category, fraud=str(fraud)
+        ).inc()
+        REQUEST_LATENCY.labels(model_type="auto").observe(latency)
+
+        log_request(
+            request_id, "auto", category, confidence, latency,
+            needs_review, fraud, model_used == "llm"
+        )
+
+        return ClassifyResponse(
+            category=category,
+            confidence=confidence,
+            needs_review=needs_review,
+            model_used=selected_model,
+        )
+
+    except Exception as error:
+        logger.error("Request %s failed: %s\\n%s", request_id, error, traceback.format_exc())
+        raise HTTPException(status_code=500, detail=str(error))
 
 
 @router.post(
@@ -263,29 +312,38 @@ async def classify_ticket(request: ClassifyRequest) -> ClassifyResponse:
     summary="Fast batch classification (single API call)",
 )
 async def classify_batch_fast(request: BatchFastRequest) -> BatchFastResponse:
-    start_time = time.time()
     request_id = str(uuid.uuid4())[:8]
+    responses = []
+
     try:
-        classifier = get_classifier(request.model_type)
-        results = classifier.predict_batch(
-            request.texts,
-            return_details=request.return_details,
-            allow_llm_fallback=request.use_llm_fallback,
-            confidence_threshold=request.confidence_threshold
-        )
-        responses = []
-        for res in results:
-            if request.return_details:
-                cat, conf, review, used = res
-                responses.append(ClassifyResponse(category=cat, confidence=conf, needs_review=review, model_used=used))
-            else:
-                responses.append(ClassifyResponse(category=res))
-        latency = time.time() - start_time
-        logger.info(f"Batch fast {request_id}: {len(request.texts)} texts in {latency:.2f}s")
+        for text in request.texts:
+            try:
+                category, confidence, needs_review, model_used, selected_model = predict_automatically(
+                    text,
+                    request.confidence_threshold,
+                    request.use_llm_fallback,
+                )
+                responses.append(ClassifyResponse(
+                    category=category,
+                    confidence=confidence if request.return_details else None,
+                    needs_review=needs_review if request.return_details else None,
+                    model_used=selected_model if request.return_details else None,
+                ))
+            except Exception as error:
+                logger.warning("Batch item failed: %s", error)
+                responses.append(ClassifyResponse(
+                    category="Error",
+                    confidence=0.0,
+                    needs_review=True,
+                    model_used="error",
+                ))
+
+        logger.info("Automatic batch %s: %s tickets processed", request_id, len(request.texts))
         return BatchFastResponse(results=responses)
-    except Exception as e:
-        logger.error(f"Batch fast {request_id} error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+
+    except Exception as error:
+        logger.error("Batch fast %s error: %s", request_id, error)
+        raise HTTPException(status_code=500, detail=str(error))
 
 
 @router.post(
@@ -360,13 +418,58 @@ async def rag_explain(request: RagExplainRequest):
     start_time = time.time()
     request_id = str(uuid.uuid4())[:8]
     try:
-        classifier = get_classifier(request.model_type)
-        category, confidence, needs_review, model_used = classifier.predict(
-            request.text,
-            return_details=True,
-            allow_llm_fallback=request.use_llm_fallback,
-            confidence_threshold=request.confidence_threshold
+        # Run all available models internally and select the highest-confidence prediction.
+        model_candidates = [
+            ("baseline", baseline_model),
+            ("transformer", transformer_model),
+            ("ensemble", ensemble_model),
+        ]
+
+        predictions = []
+        used_instances = set()
+
+        for model_name, model_instance in model_candidates:
+            if model_instance is None or id(model_instance) in used_instances:
+                continue
+
+            used_instances.add(id(model_instance))
+
+            try:
+                result = model_instance.predict(
+                    request.text,
+                    return_details=True,
+                    allow_llm_fallback=False,
+                    confidence_threshold=request.confidence_threshold
+                )
+
+                model_category, model_confidence, model_review, model_label = result
+
+                predictions.append({
+                    "name": model_name,
+                    "category": str(model_category),
+                    "confidence": float(model_confidence),
+                    "needs_review": bool(model_review),
+                    "model_used": str(model_label),
+                })
+
+            except Exception as model_error:
+                logger.warning(
+                    f"{model_name} prediction failed for {request_id}: {model_error}"
+                )
+
+        if not predictions:
+            raise ValueError("No classification model is currently available.")
+
+        best_prediction = max(
+            predictions,
+            key=lambda prediction: prediction["confidence"]
         )
+
+        category = best_prediction["category"]
+        confidence = best_prediction["confidence"]
+        needs_review = best_prediction["needs_review"]
+        selected_model = best_prediction["name"]
+        model_used = best_prediction["model_used"]
 
         similar_tickets = []
         if retriever:
@@ -380,12 +483,24 @@ async def rag_explain(request: RagExplainRequest):
                 logger.warning(f"Retrieval failed for {request_id}: {e}")
 
         explanation = None
+        customer_reply = None
+
         if llm_explainer and llm_explainer.is_available():
             try:
-                explanation = llm_explainer.explain_prediction(request.text, category, similar_tickets)
+                explanation = llm_explainer.explain_prediction(
+                    request.text, category, similar_tickets
+                )
+                customer_reply = llm_explainer.generate_customer_reply(
+                    request.text, category, similar_tickets
+                )
             except Exception as e:
-                logger.warning(f"Explanation failed for {request_id}: {e}")
+                logger.warning(f"LLM generation failed for {request_id}: {e}")
                 explanation = "LLM explanation temporarily unavailable."
+                customer_reply = "Customer reply draft temporarily unavailable."
+        else:
+            customer_reply = (
+                "Customer reply draft unavailable. Check the Groq API configuration."
+            )
 
         similar_formatted = []
         for t in similar_tickets:
@@ -408,6 +523,7 @@ async def rag_explain(request: RagExplainRequest):
         }))
 
         response_data = {
+            "selected_model": str(selected_model),
             "classification": {
                 "category": str(category),
                 "confidence": float(confidence),
@@ -416,6 +532,7 @@ async def rag_explain(request: RagExplainRequest):
             },
             "similar_tickets": similar_formatted,
             "explanation": str(explanation) if explanation else "No explanation available.",
+            "customer_reply": str(customer_reply) if customer_reply else "No customer reply draft available.",
         }
         return response_data
     except Exception as e:

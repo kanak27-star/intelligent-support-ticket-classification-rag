@@ -15,14 +15,6 @@
                         <label for="text" class="form-label">Ticket text</label>
                         <textarea class="form-control" id="text" name="text" rows="6" required>{{ input_text or '' }}</textarea>
                     </div>
-                    <div class="mb-3">
-                        <label for="model_type" class="form-label">Model for classification</label>
-                        <select class="form-select" id="model_type" name="model_type">
-                            <option value="ensemble" {% if model_type == 'ensemble' %}selected{% endif %}>Ensemble</option>
-                            <option value="transformer" {% if model_type == 'transformer' %}selected{% endif %}>Transformer</option>
-                            <option value="baseline" {% if model_type == 'baseline' %}selected{% endif %}>Baseline</option>
-                        </select>
-                    </div>
                     <button type="submit" class="btn btn-primary" id="explainBtn">
                         <i class="fas fa-lightbulb"></i> Get Explanation
                     </button>
@@ -57,7 +49,7 @@
                 {% if result.similar_tickets %}
                     {% for ticket in result.similar_tickets %}
                     <div class="similar-card p-3">
-                        <div class="d-flex justify-content-between">
+                        <div class="d-flex justify-content-between gap-2">
                             <strong>Similarity: {{ "%.2f"|format(ticket.score) }}</strong>
                             <span class="badge bg-secondary">{{ ticket.category }}</span>
                         </div>
@@ -69,7 +61,32 @@
                 {% endif %}
 
                 <h5 class="mt-3">💡 Explanation</h5>
-                <div class="p-3 bg-light rounded">{{ result.explanation }}</div>
+                <div class="p-3 bg-light rounded">{{ result.get('explanation', '') or 'No explanation available.' | replace('**', '') }}</div>
+                <h5 class="mt-4">Customer Reply Draft</h5>
+                <p class="text-muted small">
+                    Review and edit the AI-generated response before approval.
+                    Approval does not send the message to the customer.
+                </p>
+
+                <textarea
+                    class="form-control mb-3"
+                    id="customerReply"
+                    rows="6"
+                >{{ result.get('customer_reply', '') or 'Customer reply draft unavailable.' }}</textarea>
+
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-success"
+                            onclick="approveReply()">
+                        <i class="fas fa-check"></i> Approve Reply
+                    </button>
+                    <button type="button" class="btn btn-outline-danger"
+                            onclick="rejectReply()">
+                        <i class="fas fa-times"></i> Reject Reply
+                    </button>
+                </div>
+
+                <div id="approvalStatus" class="mt-3" aria-live="polite"></div>
+
             </div>
         </div>
         {% endif %}
@@ -77,6 +94,26 @@
 </div>
 
 <script>
+    function approveReply() {
+        const reply = document.getElementById('customerReply').value.trim();
+        const status = document.getElementById('approvalStatus');
+
+        if (!reply) {
+            status.className = "mt-3 alert alert-warning";
+            status.textContent = "Please enter a reply before approving.";
+            return;
+        }
+
+        status.className = "mt-3 alert alert-success";
+        status.textContent = "Reply approved by agent. It has not been sent to the customer.";
+    }
+
+    function rejectReply() {
+        const status = document.getElementById('approvalStatus');
+        status.className = "mt-3 alert alert-danger";
+        status.textContent = "Reply rejected by agent.";
+    }
+
     document.getElementById('ragForm').addEventListener('submit', function() {
         document.getElementById('explainBtn').disabled = true;
         document.getElementById('loadingSpinner').style.display = 'inline-block';

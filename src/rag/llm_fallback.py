@@ -106,7 +106,14 @@ Answer only with the category name. Do not add any extra text. If unsure, answer
 
 Ticket: "{text}"
 {similar_text}
-Provide a short, helpful explanation of why this ticket likely belongs to '{model_category}' and, if applicable, suggest a next action. Keep it under 100 words.
+Explain why this ticket belongs to '{model_category}' using only the customer's statements and relevant historical ticket patterns.
+
+Rules:
+- Identify the specific evidence supporting the classification.
+- Do not recommend operational actions or resolutions.
+- Do not invent company policies, procedures, services, or capabilities.
+- Do not assume actions have been taken.
+- Keep the explanation concise and under 100 words.
 """
         try:
             response = self.client.chat.completions.create(
@@ -120,6 +127,57 @@ Provide a short, helpful explanation of why this ticket likely belongs to '{mode
         except Exception as e:
             logger.error(f"Explanation generation failed: {e}")
             return f"This ticket was classified as {model_category} by the model."
+
+
+    def generate_customer_reply(
+        self,
+        text: str,
+        model_category: str,
+        similar_tickets: list = None,
+    ) -> str:
+        """Generate a professional customer reply grounded in ticket context."""
+        if not self.is_available():
+            return "Customer reply draft unavailable. Please check the Groq API configuration."
+
+        context = ""
+        if similar_tickets:
+            context = "\nRelevant historical tickets:\n"
+            for i, ticket in enumerate(similar_tickets[:3], 1):
+                metadata = ticket.get("metadata", {})
+                context += (
+                    f"{i}. Category: {metadata.get('category', 'Unknown')}\n"
+                    f"Ticket: {metadata.get('clean_text', '')[:300]}\n"
+                )
+
+        prompt = f"""You are a professional customer support agent.
+
+Write a polite, empathetic and concise reply to the customer.
+
+Ticket category: {model_category}
+Customer ticket: {text}
+{context}
+
+Rules:
+- Address the customer's actual issue.
+- Use clear and professional language.
+- Do not invent actions, investigations, refunds, compensation, timelines,
+  resolutions or company policies.
+- Do not claim that an issue has been fixed unless the context confirms it.
+- If information is missing, say the support team will review the issue.
+- Return only the customer-facing reply draft.
+"""
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.3,
+                max_tokens=250,
+            )
+            return response.choices[0].message.content.strip()
+        except Exception as e:
+            logger.error(f"Customer reply generation failed: {e}")
+            return "Customer reply draft temporarily unavailable."
 
 
 if __name__ == "__main__":

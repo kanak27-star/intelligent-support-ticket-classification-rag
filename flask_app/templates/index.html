@@ -16,21 +16,11 @@
                         <textarea class="form-control" id="text" name="text" rows="6" required placeholder="Describe the issue...">{{ input_text or '' }}</textarea>
                         <div class="form-text">Example: "Someone stole my credit card and made unauthorized purchases"</div>
                     </div>
-                    <div class="mb-3">
-                        <label for="model_type" class="form-label">Model</label>
-                        <select class="form-select" id="model_type" name="model_type">
-                            <option value="ensemble" {% if model_type == 'ensemble' %}selected{% endif %}>Ensemble (best accuracy)</option>
-                            <option value="transformer" {% if model_type == 'transformer' %}selected{% endif %}>Transformer (GPU)</option>
-                            <option value="baseline" {% if model_type == 'baseline' %}selected{% endif %}>Baseline (CPU, fast)</option>
-                        </select>
-                    </div>
+
                     <button type="submit" class="btn btn-primary" id="classifyBtn">
-                        <i class="fas fa-microphone-alt"></i> Classify
+                        <i class="fas fa-magic me-2"></i>Classify Ticket
+                        <span class="spinner-border spinner-border-sm ms-2" id="loadingSpinner" style="display: none;" role="status"></span>
                     </button>
-                    <div id="loadingSpinner" style="display:none;" class="ms-2 d-inline">
-                        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
-                        <span>Processing...</span>
-                    </div>
                 </form>
             </div>
         </div>

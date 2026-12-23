@@ -45,7 +45,7 @@ def classify():
         flash('Please enter ticket text.', 'warning')
         return redirect(url_for('index'))
     
-    model_type = request.form.get('model_type', 'ensemble')
+    model_type = 'ensemble'
     try:
         resp = requests.post(
             f"{API_BASE}/classify",
