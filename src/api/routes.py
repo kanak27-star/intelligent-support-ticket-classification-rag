@@ -94,7 +94,7 @@ def init_models():
         transformer_model = None
         ensemble_model = baseline_model
         retriever = None
-        llm_explainer = None
+        llm_explainer = LLMFallback()
 
         logger.warning("Free mode: BERT and local RAG retrieval disabled")
         return
