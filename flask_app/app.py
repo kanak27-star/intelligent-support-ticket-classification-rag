@@ -82,7 +82,7 @@ def classify():
 
 @app.route('/rag')
 def rag():
-    return render_template('rag.html')
+    return render_template('rag.html', result={}, api_base=API_BASE)
 
 @app.route('/explain', methods=['POST'])
 def explain():
@@ -103,7 +103,8 @@ def explain():
         return render_template('rag.html',
                                result=data,
                                input_text=text,
-                               model_type=model_type)
+                               model_type=model_type,
+                               api_base=API_BASE)
     except requests.exceptions.ConnectionError:
         flash('Cannot connect to RAG API. Ensure the backend is running.', 'danger')
         return redirect(url_for('rag'))
