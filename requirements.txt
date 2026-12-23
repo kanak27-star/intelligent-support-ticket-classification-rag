@@ -32,3 +32,4 @@ tqdm>=4.60
 prometheus-client>=0.27
 
 
+psycopg[binary]>=3.2,<4

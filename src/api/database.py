@@ -1,18 +1,32 @@
-import os
+﻿import os
 import sqlite3
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date, timedelta
 
+
+DATABASE_URL = os.getenv("DATABASE_URL")
 DB_PATH = Path(os.getenv(
     "TICKET_DB_PATH",
     str(Path(__file__).resolve().parents[2] / "ticket_db.db")
 ))
 
+
 def connect():
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        return psycopg.connect(
+            DATABASE_URL,
+            row_factory=dict_row,
+            connect_timeout=10
+        )
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH), timeout=30)
     conn.row_factory = sqlite3.Row
     return conn
+
 
 def init_db():
     with connect() as conn:
@@ -21,7 +35,7 @@ def init_db():
                 ticket_id TEXT PRIMARY KEY,
                 ticket_text TEXT NOT NULL,
                 category TEXT NOT NULL,
-                confidence REAL NOT NULL,
+                confidence DOUBLE PRECISION NOT NULL,
                 explanation TEXT,
                 customer_reply TEXT,
                 review_status TEXT NOT NULL DEFAULT 'pending',
@@ -34,28 +48,47 @@ def init_db():
             ON tickets(review_status)
         """)
 
+
 def save_ticket(ticket_id, ticket_text, category, confidence,
                 explanation, customer_reply):
     now = datetime.now(timezone.utc).isoformat()
+    placeholder = "%s" if DATABASE_URL else "?"
+
+    query = f"""
+        INSERT INTO tickets (
+            ticket_id, ticket_text, category, confidence,
+            explanation, customer_reply, review_status,
+            created_at, updated_at
+        ) VALUES ({placeholder}, {placeholder}, {placeholder},
+                  {placeholder}, {placeholder}, {placeholder},
+                  'pending', {placeholder}, {placeholder})
+    """
+
     with connect() as conn:
-        conn.execute("""
-            INSERT INTO tickets (
-                ticket_id, ticket_text, category, confidence,
-                explanation, customer_reply, review_status,
-                created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
-        """, (ticket_id, ticket_text, category, confidence,
-              explanation, customer_reply, now, now))
+        conn.execute(query, (
+            ticket_id, ticket_text, category, confidence,
+            explanation, customer_reply, now, now
+        ))
+
 
 def update_review(ticket_id, decision, customer_reply):
     now = datetime.now(timezone.utc).isoformat()
+    placeholder = "%s" if DATABASE_URL else "?"
+
+    query = f"""
+        UPDATE tickets
+        SET review_status = {placeholder},
+            customer_reply = {placeholder},
+            updated_at = {placeholder}
+        WHERE ticket_id = {placeholder}
+    """
+
     with connect() as conn:
-        cursor = conn.execute("""
-            UPDATE tickets
-            SET review_status = ?, customer_reply = ?, updated_at = ?
-            WHERE ticket_id = ?
-        """, (decision, customer_reply, now, ticket_id))
+        cursor = conn.execute(
+            query, (decision, customer_reply, now, ticket_id)
+        )
         return cursor.rowcount > 0
+
 
 def get_tickets():
     with connect() as conn:
@@ -66,27 +99,33 @@ def get_tickets():
 
 
 def get_analytics():
-    from datetime import date, timedelta
-
     today = date.today()
     start = today - timedelta(days=6)
+    placeholder = "%s" if DATABASE_URL else "?"
+    date_expression = (
+        "LEFT(created_at, 10)" if DATABASE_URL
+        else "substr(created_at, 1, 10)"
+    )
+
+    query = f"""
+        SELECT {date_expression} AS day, COUNT(*) AS total
+        FROM tickets
+        WHERE {date_expression} >= {placeholder}
+        GROUP BY day
+    """
 
     with connect() as conn:
         total = conn.execute(
             "SELECT COUNT(*) FROM tickets"
-        ).fetchone()[0]
+        ).fetchone()
 
-        rows = conn.execute("""
-            SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS total
-            FROM tickets
-            WHERE substr(created_at, 1, 10) >= ?
-            GROUP BY day
-        """, (start.isoformat(),)).fetchall()
+        rows = conn.execute(query, (start.isoformat(),)).fetchall()
 
+    total_count = total[0] if not DATABASE_URL else total["count"]
     counts = {row["day"]: row["total"] for row in rows}
 
     return {
-        "total_tickets": total,
+        "total_tickets": total_count,
         "daily_trends": [
             {
                 "date": (start + timedelta(days=i)).isoformat(),
